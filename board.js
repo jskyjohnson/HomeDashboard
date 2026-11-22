@@ -678,12 +678,17 @@ function slideLab(b) {
 function slidePrinter(b) {
   const p = b.printer;
   if (!p) return '<p class="muted">moonraker is not answering</p>';
-  const busy = (p.progress || 0) > 0 || p.file;
+  // Klipper keeps the last filename after a print ends. It is not a busy flag.
+  const state = p.state || 'state unavailable';
+  const active = state === 'printing' || state === 'paused';
+  const progress = Number.isFinite(p.progress)
+    ? Math.round(p.progress) + '% done' : 'progress unavailable';
+  const temperature = (label, value) => Number.isFinite(value)
+    ? label + ' ' + Math.round(value) + '&deg;' : label + ' temperature unavailable';
   return `
-    <p class="big">${busy ? (p.file || 'printing') : 'idle'}</p>
-    <p class="muted">${busy
-      ? Math.round(p.progress) + '% done &middot; nozzle ' + Math.round(p.hotend || 0) + '&deg; &middot; bed ' + Math.round(p.bed || 0) + '&deg;'
-      : 'nothing on the plate, ' + (p.state || 'standby')}</p>`;
+    <p class="big">${p.file || state}</p>
+    <p class="muted">${state}${active ? ' &middot; ' + progress : ''}
+      &middot; ${temperature('nozzle', p.hotend)} &middot; ${temperature('bed', p.bed)}</p>`;
 }
 
 // --- lifting, from Hevy ---
