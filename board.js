@@ -274,7 +274,7 @@ function heatStrip(days, cls) {
   return `<div class="heat ${cls}-heat">${cells}</div>`;
 }
 
-function renderReport({ vault, hevy, money }) {
+function renderReport({ vault, hevy, money, docker, traffic }) {
   const el = $('r-streaks');
   const gr = $('r-grades');
   if (!el || !gr) return;
@@ -317,20 +317,30 @@ function renderReport({ vault, hevy, money }) {
       : money.months_to_goal <= 9 ? 'C' : money.months_to_goal <= 12 ? 'D' : 'F';
     items.push({ k: 'fund', g: slack, d: money.months_to_goal.toFixed(1) + 'mo to go' });
   }
-  // server: knocked down for anything down or any 5xx, the only infallible one
-  items.push({ k: 'uptime', g: 'A', d: 'nothing down' });
+  // This is current health, not measured uptime. Missing inputs cannot earn an A.
+  const down = docker && Array.isArray(docker.down) ? docker.down.length : null;
+  const errors = traffic && Number.isFinite(traffic.e5) ? traffic.e5 : null;
+  const known = down !== null && Number.isFinite(docker.total) && docker.total > 0
+    && Number.isFinite(docker.running) && docker.running === docker.total - down
+    && errors !== null && errors >= 0 && traffic.sources > 0;
+  const issues = [];
+  if (down > 0) issues.push(down + ' container' + (down === 1 ? '' : 's') + ' down');
+  if (errors > 0) issues.push(fmt(errors) + ' 5xx today');
+  if (!known) issues.push('server health data unavailable');
+  items.push({ k: 'health', g: issues.length ? (known ? 'F' : null) : 'A',
+    d: issues.join(' · ') || 'nothing down, no 5xx today' });
 
   if (!items.length) { gr.innerHTML = '<p class="muted">no grades yet</p>'; return; }
   const scored = items.filter(i => i.g);
   const avg = scored.length ? scored.reduce((s, i) => s + GPA[i.g], 0) / scored.length : 0;
-  const overall = avg >= 3.5 ? 'A' : avg >= 2.5 ? 'B' : avg >= 1.5 ? 'C' : avg >= 0.5 ? 'D' : 'F';
+  const overall = !scored.length ? null : avg >= 3.5 ? 'A' : avg >= 2.5 ? 'B' : avg >= 1.5 ? 'C' : avg >= 0.5 ? 'D' : 'F';
 
   gr.innerHTML = `
     <div class="grades-row">
       ${items.map(i => `<div class="grade g-${i.g || 'x'}">
         <b>${i.g || '—'}</b><span>${i.k}</span><small>${i.d}</small></div>`).join('')}
     </div>
-    <div class="gpa"><span>overall</span><b class="g-${overall}">${overall}</b></div>`;
+    <div class="gpa"><span>overall</span><b class="g-${overall || 'x'}">${overall || '—'}</b></div>`;
 
   const sub = $('r-sub');
   if (sub) sub.textContent = scored.length + ' grades';
@@ -589,7 +599,7 @@ async function hydrateSide(d) {
   if (loc) renderWhere(loc);
   renderReport({
     vault: (vault && vault.days_since_note !== undefined) ? vault : (d.notes || {}),
-    hevy, money,
+    hevy, money, docker: d.docker, traffic: d.traffic,
   });
 
   carouselData = {
