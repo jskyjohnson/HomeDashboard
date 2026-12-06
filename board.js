@@ -281,14 +281,14 @@ function renderReport({ vault, hevy, money, docker, traffic }) {
 
   const v = vault || {};
   const w = hevy || {};
-  const streak = v.streak || 0;
+  const journalKnown = Number.isFinite(v.streak) && v.streak >= 0;
   const workouts = w.ok ? (w.this_week || 0) : null;
 
   el.innerHTML = `
-    <div class="streakline">
-      <span class="sk-num">${streak}</span>
-      <span class="sk-lbl">day journal streak</span>
-      ${heatStrip(v.grid, 'j')}
+    <div class="streakline${journalKnown ? '' : ' muted-line'}">
+      <span class="sk-num">${journalKnown ? v.streak : '&mdash;'}</span>
+      <span class="sk-lbl">${journalKnown ? 'day journal streak' : 'journal data unavailable'}</span>
+      ${journalKnown ? heatStrip(v.grid, 'j') : ''}
     </div>
     ${w.ok ? `<div class="streakline">
       <span class="sk-num">${workouts}</span>
@@ -646,9 +646,8 @@ function slideVault(b) {
   const focus = goals.slice(0, 2).map(f => `<li>${f}</li>`).join('');
 
   const last = n.last_note ? `<p class="muted tiny">last one: ${n.last_note}</p>` : '';
-  if (days == null) {
-    return `<p class="big">no journal entry on record</p>
-      <p class="muted">the gap is the whole point of writing it down.</p>${last}`;
+  if (!Number.isFinite(raw) || raw < 0) {
+    return '<p class="big">journal data unavailable</p>\n      <p class="muted">the board cannot tell when you last wrote.</p>';
   }
   const since = days === 0 ? 'written today. streak alive.'
     : days === 1 ? 'day since you last wrote something down'
