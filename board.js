@@ -173,9 +173,16 @@ function weather(d) {
     $('sunline').textContent = '';
     return;
   }
-  $('wx').innerHTML = `<span class="wx-temp">${w.temp}&deg;</span><span class="wx-desc">${codes[w.code]||''} &middot; wind ${w.wind} mph &middot; rain ${w.pop}%</span>`;
+  const rainKnown = Number.isFinite(w.pop);
+  $('wx').innerHTML = `<span class="wx-temp">${w.temp}&deg;</span><span class="wx-desc">${codes[w.code]||''} &middot; wind ${w.wind} mph &middot; ${rainKnown ? 'rain now ' + w.pop + '%' : 'current rain chance unavailable'}</span>`;
   const good = w.temp >= 45 && w.pop <= 40 && w.wind <= 22;
   const v = $('verdict');
+  if (!rainKnown) {
+    v.textContent = 'riding conditions unavailable without current rain data';
+    v.className = 'verdict no';
+    $('sunline').textContent = w.sunset ? 'sunset ' + (wallClock(w.sunset) || clockTime(w.sunset)) : '';
+    return;
+  }
   v.textContent = good ? 'riding weather. go before it changes its mind.'
     : (w.pop > 60 ? 'wet. the bike stays in.' : 'marginal. you have ridden worse.');
   v.className = 'verdict ' + (good ? 'good' : 'no');
@@ -877,10 +884,13 @@ async function pull() {
     const d = await r.json();
     const t = await tokens_();
     if (t) d.tokens = t;
+    const fc = await forecast_();
+    // board.json carries the whole day's maximum, not the current rain chance.
+    if (d.weather) d.weather = { ...d.weather, pop: fc?.now?.pop ?? null };
     render(d);
     renderCalendar(await calendar_());
     renderBrief(await brief_());
-    renderForecast(await forecast_());
+    renderForecast(fc);
   } catch (e) {
     $('az-line').textContent = 'collector has not run yet';
   }
