@@ -618,16 +618,34 @@ async function hydrateSide(d) {
   renderCarousel(carouselData);
 }
 
+// Both agendas show what has not started yet, not every event from today.
+function upcomingEvents(cal, now = new Date()) {
+  if (!cal || !Array.isArray(cal.events)) return [];
+  const today = dayKey(now);
+  return cal.events.filter(e => {
+    if (!e) return false;
+    const start = new Date(e.start);
+    if (!Number.isFinite(start.getTime())) return false;
+    // Date-only all-day starts must not shift to the previous Pacific date.
+    return e.all_day ? String(e.start).slice(0, 10) >= today : start >= now;
+  }).sort((a, b) => new Date(a.start) - new Date(b.start));
+}
+
+function calendarEmpty(cal) {
+  return cal && Array.isArray(cal.events)
+    ? 'no upcoming events on the calendar.' : 'calendar data unavailable.';
+}
+
 // --- slide 1: the week ahead, not "a carousel of random status" ---
 function slideWeek(b) {
-  const cal = (b.calendar && b.calendar.events) || [];
+  const cal = upcomingEvents(b.calendar);
   const p = b.plan || {};
   const a = p.active;
   const upcoming = cal.slice(0, 4).map(e =>
     `<li><span class="when">${whenLabel(e.start)}</span><span class="what">${e.summary}</span></li>`).join('');
   const task = a && a.tasks && a.tasks.length ? a.tasks[0] : null;
   return `
-    ${upcoming ? `<ul class="agenda">${upcoming}</ul>` : '<p class="muted">nothing on the calendar for a week. that is either good or a warning.</p>'}
+    ${upcoming ? `<ul class="agenda">${upcoming}</ul>` : `<p class="muted">${calendarEmpty(b.calendar)}</p>`}
     ${task ? `<div class="todo">${task}</div>` : ''}
     ${a ? `<p class="muted tiny">the one thing is still ${a.title}</p>` : ''}`;
 }
@@ -857,12 +875,13 @@ function renderCalendar(cal) {
   lastCal = cal;
   const el = $('up-next');
   if (!el) return;
-  const evs = (cal && cal.events) ? cal.events.slice(0, 4) : [];
+  const evs = upcomingEvents(cal).slice(0, 4);
   const sub = $('n-sub');
   if (sub) sub.textContent = evs.length ? 'from your calendar' : '';
   if (!evs.length) {
     // if the planner note is already up there, do not contradict it with "nothing on"
-    el.innerHTML = briefText ? '' : '<li><span class="what muted">nothing on the calendar, and nothing in the planner. suspicious.</span></li>';
+    el.innerHTML = briefText && cal && Array.isArray(cal.events) ? ''
+      : `<li><span class="what muted">${calendarEmpty(cal)}</span></li>`;
     return;
   }
   el.innerHTML = evs.map(e =>
